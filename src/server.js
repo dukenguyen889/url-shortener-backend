@@ -1,52 +1,76 @@
-const express = require("express");
-const mongoose = require("mongoose");
-
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+const Url = require('./urlModel'); 
+require('dotenv').config();
+const DB_URL = process.env.DB_URL;
 const app = express();
+mongoose.connect(DB_URL)
+  .then(() => console.log("✅ Đã kết nối MongoDB Atlas thành công!"))
+  .catch((err) => console.error("❌ Lỗi kết nối MongoDB:", err));
+app.use(cors());
+const port = process.env.PORT || 3000;
 app.use(express.json());
 
-// TODO: replace with your own MongoDB connection string
-mongoose.connect("mongodb://127.0.0.1:27017/url_shortener");
-
-const urlSchema = new mongoose.Schema({
-  originalUrl: String,
-  shortCode: String,
-  clicks: { type: Number, default: 0 },
+app.post('/api/urls', async (req, res) => {
+    try{
+    const { fullUrl } = req.body;
+    const newUrl = await Url.create({ fullUrl });
+    res.json(newUrl);
+    }
+    catch(error){
+        res.status(500).json({ error: "Không tạo được link!" });
+    } 
 });
 
-const Url = mongoose.model("Url", urlSchema);
-
-app.post("/api/urls", async (req, res) => {
-  const newUrl = await Url.create({
-    originalUrl: req.body.originalUrl,
-    shortCode: req.body.shortCode,
-  });
-
-  res.json(newUrl);
+app.get('/api/urls', async(req,res) =>{
+    try {
+        const urlList = await Url.find({}); 
+        res.json(urlList);
+    } catch (error) {
+        res.status(500).json({ error: "Không lấy được danh sách!" });
+    }
 });
 
-app.get("/api/urls", async (req, res) => {
-  const urls = await Url.find();
-  res.json(urls);
+app.get('/api/urls/:id', async(req,res) =>{
+    try{
+        const urlData = await Url.findById(req.params.id);
+        if(urlData){
+            res.json(urlData);
+        } else {
+            res.status(404).json({ error: "Không tìm thấy link!" });
+        }
+    }
+    catch(error){
+        res.status(500).json({ error: "Không lấy được danh sách!" });
+    }
 });
 
-app.get("/api/urls/:id", async (req, res) => {
-  const url = await Url.findById(req.params.id);
-  res.json(url);
+app.delete('/api/urls/:id', async(req,res) =>{
+    try{
+        const urlData = await Url.findByIdAndDelete(req.params.id);
+        if(urlData){
+            res.json({ message: "Xóa thành công!" });
+        } else {
+            res.status(404).json({ error: "Không tìm thấy link này!" });
+        }   
+    }
+    catch(error){
+        res.status(500).json({ error: "Không xóa được!" });
+    }
+}); 
+
+app.get('/:slug', async (req, res) => {
+    const urlData = await Url.findOne({ shortCode: req.params.slug });
+
+    if (urlData) {
+        urlData.clicks++; 
+        await urlData.save();
+        return res.redirect(urlData.fullUrl); 
+    } else {
+        res.status(404).send('Không tìm thấy link này!');
+    }
 });
-
-app.get("/:shortCode", async (req, res) => {
-  const url = await Url.findOne({ shortCode: req.params.shortCode });
-
-  if (!url) {
-    return res.send("Not found");
-  }
-
-  url.clicks += 1;
-  await url.save();
-
-  res.redirect(url.originalUrl);
-});
-
-app.listen(3000, () => {
-  console.log("Server running on http://localhost:3000");
+app.listen(port,'0.0.0.0', () => {
+    console.log(`Server ở port ${port}`);
 });
